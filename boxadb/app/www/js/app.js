@@ -105,10 +105,10 @@ async function doConnect() {
     renderDiag();
   } catch (err) {
     renderDiag();
-    // 端口不对的两种表现都要给一次机会：A=5555 没人监听，C=有应答但不是明文 ADB
-    if (err && (err.code === 'NEED_PORT' || err.code === 'BRIDGE_UNREACHABLE')) {
+    // 端口不对的几种表现都给一次机会：A=5555 没人监听，C=有应答但不是明文 ADB，T=明文撞进加密端口
+    if (err && (err.code === 'NEED_PORT' || err.code === 'NEED_PAIRING' || err.code === 'BRIDGE_UNREACHABLE')) {
       if (await autoRecover(ip)) return;          // 以前配过对：静默把端口钉回来，不打扰用户
-      showPortDialog(ip, err.code); return;
+      showPortDialog(ip, err.code === 'NEED_PAIRING' ? 'NEED_PORT' : err.code); return;
     }
     toast('连接失败：'+err.message,'err',4200);
   } finally { state.connecting=false; renderStatus(); if (state.connected) refreshApps(); }
@@ -183,13 +183,14 @@ function handleStall(why, ctx = {}) {
     return;
   }
   if (stall && m && !m.hidden) stall.hidden = false;
-  toast('这个端口没有任何响应，可能是需要无线调试配对的设备…', 'warn', 6000);
+  toast('这个端口是加密端口（无线调试），需要配对', 'warn', 6000);
 }
 
 let pairCap = null;
 let lastRecover = null;   // 容器等查不到广播的环境：把「请填连接端口」带到弹窗上
+// 配对能力以桥的实际应答为准（/discover 404＝这个桥没有配对组件，入口自动隐藏）。
+// 不再按形态写死：桌面 Pages + 随包 Node 的桥同样能配对。
 async function pairAvailable() {
-  if (!SELF_HOSTED) return false;
   if (pairCap === null) { try { pairCap = await (await tango()).wirelessAvailable(); } catch { pairCap = false; } }
   return pairCap;
 }
@@ -216,8 +217,7 @@ async function showPortDialog(ip, reason){
         ? '端口上确实有服务，但它是安卓 11+「无线调试」的加密端口。把<b>第二屏</b>的配对端口和 6 位配对码填到 ②，我配完对会<b>自动固定成 5555</b>；以后重启也只要开着无线调试就行。'
         : '端口上确实有服务，但它是安卓 11+「无线调试」的加密端口，明文进不去。<b>当前这个版本（连的是本机/容器里的桥）还不能配对</b>：请先用电脑执行一次 <code>adb tcpip 5555</code> 把盒子端口固定下来，之后回到这里只填 IP 就能连。');
   if(hint) hint.textContent = ip;
-  if(inp) inp.value = (state.prefs.ports && state.prefs.ports[ip]) || '';
-  if (disc && disc.lastPort && inp && !inp.value) inp.value = String(disc.lastPort);
+  if(inp) inp.value = '';
   if(pinp) pinp.value = '';
   if(cinp) cinp.value = '';
   if(ok) ok.textContent = canPair ? '连接并固定端口' : '连接并固定端口';
@@ -265,7 +265,6 @@ async function showPortDialog(ip, reason){
       // 首次用本页面的钥匙连 5555，设备会弹「允许 USB 调试」：这不是失败，等用户点即可（给足 90 秒）
       await T.connect({ ip, authTimeoutMs: 90000, onStall: (why) => handleStall(why, { stall, m }) });
       state.device=await T.fetchDevice(ip); state.connected=true;
-      if (!wantPair) state.prefs.ports = Object.assign({}, state.prefs.ports, { [ip]: port });
       savePrefs();
       m.hidden=true;
       toast('已固定为 5555。第一次连本页面时电视会弹「允许 USB 调试」，点允许即可', '', 9000);
@@ -274,6 +273,13 @@ async function showPortDialog(ip, reason){
     }catch(err){
       renderDiag();
       const msg = err && err.message ? err.message : String(err);
+      if (err && err.code === 'NEED_PAIRING') {
+        // 填的是加密端口但没填 ②：先试已存凭据静默恢复；不行就回到同一个弹窗、聚焦 ②
+        if (await autoRecover(ip)) { m.hidden = true; ok.textContent = '连接并固定端口'; return true; }
+        showPortDialog(ip, 'NEED_PORT');
+        const c2 = $('#pair-code-input'); if (c2) setTimeout(() => c2.focus(), 80);
+        return;
+      }
       if (/还在等电视|允许 USB 调试/.test(msg)) { toast(msg, 'warn', 12000); ok.textContent='我点过允许了，再连一次'; ok.disabled=false; return; }
       if (err && (err.code==='code'||err.step==='code')) toast('配对码不对或已过期：回到电视那个窗口，重新抄一遍 6 位码','err',8000);
       else if (err && (err.code==='tls'||err.code==='cnxn')) toast('这台设备的配对已失效，请重新开一次配对窗口','err',8000);
@@ -371,7 +377,11 @@ function detectKind(n){ n=n.toLowerCase();
   if(n.endsWith('.apk'))return{k:'APK',i:'📱'}; if(n.endsWith('.xapk'))return{k:'XAPK',i:'📦'};
   if(n.endsWith('.apkm'))return{k:'APKM',i:'🧱'}; return{k:'未知',i:'❓'};}
 function addFiles(files){ const ul=$('#install-queue');
-  for(const f of files){ const {k,i}=detectKind(f.name); const li=document.createElement('li'); li.className='q-item'; li._file=f;
+  // 本机文件按钮的范围兜底：iOS 放开 accept、安卓 SAF 不按 accept 过滤，都在这一层挡下非安装包
+  const arr=[...files], ok=arr.filter(f=>/\.(apk|xapk|apkm|apks)$/i.test(f.name)), skipped=arr.length-ok.length;
+  if(skipped) toast(`已忽略 ${skipped} 个非安装包文件（只支持 .apk/.xapk/.apkm/.apks）`,'warn',5000);
+  if(!ok.length) return;
+  for(const f of ok){ const {k,i}=detectKind(f.name); const li=document.createElement('li'); li.className='q-item'; li._file=f;
     li.innerHTML=`<div class="q-ic">${i}</div><div class="q-main"><div class="q-name">${escapeHtml(f.name)}</div>
       <div class="q-meta">${formatBytes(f.size)} · ${k} · <span class="status">待安装</span></div><div class="q-bar"><i></i></div></div>
       <span class="badge detect">待安装</span><button class="btn primary q-install">安装</button><button class="q-x" title="移除">×</button>`;
@@ -403,6 +413,12 @@ async function installAll(){ const items=$$('#install-queue .q-item');
   for(const li of items){ const st=li.querySelector('.badge')?.textContent; if(st==='完成'||st==='安装中') continue; await installOne(li); } }
 function clearQueue(){ $('#install-queue').innerHTML=''; updateSummary(); }
 function bindInstall(){ const dz=$('#dropzone'), input=$('#file-input');
+    // 仅 iOS：WebKit 选择器不认 .apk 的 UTI，严格 accept 会整片置灰；用 octet-stream 放开，
+    // 且比 */* 少给「照片图库/拍照」两项（那俩对 apk 没用），只留「浏览文件」。
+    if (/iP(hone|ad|od)/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+      input.accept = 'application/octet-stream';
+    }
   dz.addEventListener('click',e=>{ if(e.target.tagName!=='BUTTON') input.click(); });
   $('#pick-files').addEventListener('click',()=>input.click());
   input.addEventListener('change',()=>{ addFiles(input.files); input.value=''; });
