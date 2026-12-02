@@ -31,6 +31,8 @@
 ## 注意事项
 本项目要使用**https**访问飞牛页面，如果你是用手机app访问飞牛，记得勾选https选项。
 
+[<img src="screenshot/screenshot_https.jpeg" width="200" alt="盒子助手界面">](https://raw.githubusercontent.com/wukongdaily/boxadb-fnos/main/screenshot/screenshot_https.jpeg)
+
 ## 第三方组件致谢（均为 MIT）
 
 - **[@yume-chan/ya-webadb (Tango)](https://github.com/yume-chan/ya-webadb)** —— ADB 协议引擎（Simon Chan）
