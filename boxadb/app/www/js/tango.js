@@ -22,6 +22,29 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 let handle = null; // { adb, closeSocket }
 
+// 方案 B：自托管（NAS/Docker）时优先用桥下发的「统一 NAS adb key」签名，跨端只需一次授权；
+// 取不到（非管理员/老服务端/网络异常）就退回原来的本机 CredentialStore，最差也只是回到「每端各自一把 key」，不会把连接搞挂。
+let _nasKey = null;
+async function resolveCredentialStore() {
+  if (!selfHosted) return new CredentialStore('boxadb');
+  if (_nasKey) return _nasKey;
+  try {
+    const r = await fetch(`${BRIDGE_BASE}/adbkey`, { credentials: 'same-origin', cache: 'no-store' });
+    if (!r.ok) return new CredentialStore('boxadb');
+    const j = await r.json();
+    if (!j || typeof j.key !== 'string') return new CredentialStore('boxadb');
+    const bin = atob(j.key);
+    const buffer = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buffer[i] = bin.charCodeAt(i);
+    const name = j.name || 'boxadb@nas';
+    _nasKey = {
+      async* iterateKeys() { yield { buffer, name }; },
+      async generateKey() { return { buffer, name }; },
+    };
+    return _nasKey;
+  } catch { return new CredentialStore('boxadb'); }
+}
+
 // 连接诊断：把「连不上」拆成浏览器侧能确定的四种情况，供 ?diag=1 面板显示。
 // 依据是 WS 隧道有没有建立：没建立=端口没人监听/桥不可达；建立了但 adbd 立刻断开=
 // 那个端口跑的是 TLS（无线调试）或不是 adbd。
@@ -94,7 +117,7 @@ export async function connect({ ip, port = DEFAULT_PORT, onStall, authTimeoutMs 
   try {
     // 认证本身最长等 30 秒（盒子弹窗要点允许）；但 8 秒内一个 ADB 报文都没有，
     // 几乎可以断定对端在等 TLS ClientHello —— 先给用户一句人话，别让他干等。
-    const auth = adb.AdbDaemonTransport.authenticate({ serial: `${ip}:${port}`, connection, credentialStore: new CredentialStore('boxadb') });
+    const auth = adb.AdbDaemonTransport.authenticate({ serial: `${ip}:${port}`, connection, credentialStore: await resolveCredentialStore() });
     const first = await Promise.race([
       auth.then(() => 'ok', () => 'err'),
       new Promise(r => setTimeout(() => r('stall'), stallMs)),

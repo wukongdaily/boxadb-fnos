@@ -443,6 +443,22 @@ const app = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('boxadb fnos ok\n');
     return;
   }
+  // 方案 B：把 NAS 这把统一 adb key 下发给「已鉴权的管理员浏览器」，让各端用它签名，
+  // 设备只需对这把 key 授权一次即可跨端免重复。私钥仅走同源 https + 管理员会话，不外泄。
+  if (url.pathname === `${conf.prefix}/adbkey` && req.method === 'GET') {
+    if (conf.adminRequired && String(req.headers['x-trim-isadmin'] || '').toLowerCase() !== 'true') {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('admin only'); return;
+    }
+    try {
+      const { keyPem } = keystore.identity();
+      const der = crypto.createPrivateKey(keyPem).export({ type: 'pkcs8', format: 'der' });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+        .end(JSON.stringify({ key: der.toString('base64'), name: 'boxadb@nas' }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end('key error: ' + e.message);
+    }
+    return;
+  }
   if (url.pathname === `${conf.prefix}/nasfile`) { handleNasFile(req, res, url); return; }
   if (url.pathname === `${conf.prefix}/naslist`) { handleNasList(req, res, url); return; }
   // 飞牛入口 url=/app/boxadb 不带斜杠：302 到规范地址，

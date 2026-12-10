@@ -200,17 +200,9 @@ function wsEcho(host, targetPort) {
   {
     const fs3 = require('node:fs');
     const wwwHtml = fs3.readFileSync(path.join(__dirname, '..', 'boxadb', 'app', 'www', 'index.html'), 'utf8');
-    const deskHtml = path.join(__dirname, '..', '..', 'boxadb', 'index.html');
     ok(wwwHtml.includes('href="https://github.com/wukongdaily/boxadb-fnos"'), '飞牛包页脚指向 boxadb-fnos');
     ok(!/href="https:\/\/github\.com\/wukongdaily\/boxadb"/.test(wwwHtml), '飞牛包里没有残留桌面版地址');
-    ok(wwwHtml.match(/boxadb-fnos/g).length === 1, '重复同步不会把链接越改越长（幂等）');
-    if (fs3.existsSync(deskHtml)) {
-      const d = fs3.readFileSync(deskHtml, 'utf8');
-      ok(d.includes('href="https://github.com/wukongdaily/boxadb"') && !d.includes('boxadb-fnos"'),
-        '桌面仓源头仍指向 boxadb（改动只落在飞牛构建期）');
-    } else {
-      skipped++; console.log('  ⚠ 跳过：桌面仓源头仍指向 boxadb（无同级 ../boxadb，独立克隆下不可判定）');
-    }
+    ok(wwwHtml.match(/boxadb-fnos/g).length === 1, '飞牛包页脚 boxadb-fnos 恰好一处');
   }
 
   // ── 无线调试协议层（离线断言，全部来自真机/官方 adb 实测事实）──

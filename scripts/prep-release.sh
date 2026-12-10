@@ -133,16 +133,10 @@ else
   sed -i '' "s/^version=.*/version=$VER/" "$APP_DIR/manifest"
 fi
 
-# ── 3) 同步产物必须来自共享仓真源（www + pair）───────────────────
-# pair/ 与 www/ 是同步产物而非本仓手写副本：不在出包前同步，全新克隆出的
-# fpk 就缺 13 个配对模块，装上后 server.js 直接起不来。sync-ui.sh 自带逐字节
-# 一致性断言，上游缺失或不一致都会非零退出，所以这是硬闸。
-say "3/8 同步 UI 与配对模块（真源 = ../boxadb）"
-if [ "$DRY" = 1 ]; then
-  printf '    [dry-run] 将执行：bash scripts/sync-ui.sh\n'
-else
-  bash "$ROOT/scripts/sync-ui.sh" | sed 's/^/    /'
-fi
+# ── 3) fnos 独立自持，不出包前同步任何外部仓库 ──
+# 决策（2026-12-10）：boxadb-fnos 完全独立维护，www/ 与 pair/ 都是本仓一等公民源码，
+# 直接对本仓源码出包，不依赖也不引用任何其它仓库。
+say "3/8 fnos 独立维护，直接对本仓 www/pair 出包"
 
 # ── 3) fnpack build 正规出包 ───────────────────────────────────
 # 血泪教训（v0.1.24 误产出事件）：fnpack 失败时只把错误写进 stdout、退出码仍为 0；
