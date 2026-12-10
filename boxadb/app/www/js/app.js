@@ -73,6 +73,7 @@ function renderStatus() {
   else                      { pill.className='pill off';  pill.textContent='未连接'; btn.textContent='连接'; btn.disabled=false; }
   renderDeviceInfo();
   if (typeof updateSummary==='function') updateSummary();
+  renderDeviceList();   // 列表实时反映当前连接的那台（已连接/断开）
 }
 function renderDeviceInfo(){
   const d=state.device;
@@ -92,17 +93,27 @@ async function doConnect() {
   if (!(window.isSecureContext && window.crypto && window.crypto.subtle)) {
     showInsecureDialog(); return;
   }
-  if (state.connected) { const T=await tango(); await T.disconnect(); BoxTerm.closeSession(); Icons.reset(); state.connected=false; state.device=null; renderStatus(); toast('已断开','warn'); return; }
   const ip=$('#device-ip').value.trim();
+  if (state.connected) {
+    const T=await tango();
+    if (!ip || ip === state.connectedIp) {                 // 空 IP 或就是当前这台 → 断开（保留一键断开手感）
+      await T.disconnect(); BoxTerm.closeSession(); Icons.reset();
+      state.connected=false; state.device=null; state.connectedIp=''; renderStatus(); toast('已断开','warn'); return;
+    }
+    try { await T.disconnect(); } catch {}                 // 切到另一台 → 先静默断开，继续往下连新的
+    BoxTerm.closeSession(); Icons.reset();
+    state.connected=false; state.device=null; state.connectedIp=''; renderStatus();
+  }
   state.ip=ip; state.prefs.ip=ip; savePrefs();
   state.connecting=true; renderStatus();
   try {
     const T=await tango();
     await T.connect({ ip });
     state.device=await T.fetchDevice(ip);
-    state.connected=true;
+    state.connected=true; state.connectedIp=ip;
     toast(`已连接：${state.device.brand} ${state.device.model}`);
     renderDiag();
+    saveConnectedDevice(ip);
   } catch (err) {
     renderDiag();
     // 端口不对的几种表现都给一次机会：A=5555 没人监听，C=有应答但不是明文 ADB，T=明文撞进加密端口
@@ -116,9 +127,11 @@ async function doConnect() {
 
 // ── 把调试端口固定回 5555：先试已存凭据自愈，不行再让用户填电视上的两屏 ──
 async function finishConnect(T, ip, msg) {
+  try { await T.disconnect(); } catch {}
   await T.connect({ ip, authTimeoutMs: 90000, onStall: (why) => handleStall(why, {}) });
-  state.device = await T.fetchDevice(ip); state.connected = true;
+  state.device = await T.fetchDevice(ip); state.connected = true; state.connectedIp = ip;
   renderDiag();
+  saveConnectedDevice(ip);
   toast(msg || '已连接');
   return true;
 }
@@ -264,11 +277,12 @@ async function showPortDialog(ip, reason){
       }
       // 首次用本页面的钥匙连 5555，设备会弹「允许 USB 调试」：这不是失败，等用户点即可（给足 90 秒）
       await T.connect({ ip, authTimeoutMs: 90000, onStall: (why) => handleStall(why, { stall, m }) });
-      state.device=await T.fetchDevice(ip); state.connected=true;
+      state.device=await T.fetchDevice(ip); state.connected=true; state.connectedIp=ip;
       savePrefs();
       m.hidden=true;
       toast('已固定为 5555。第一次连本页面时电视会弹「允许 USB 调试」，点允许即可', '', 9000);
       renderDiag();
+      saveConnectedDevice(ip, true);
       const allow=$('#pair-allow'); if (allow) allow.hidden = true;
     }catch(err){
       renderDiag();
@@ -303,9 +317,10 @@ async function doConnectUsb() {
   state.connecting=true; renderStatus();
   try {
     const T=await tango();
+    try { await T.disconnect(); } catch {}
     await T.connectUsb();
     state.device=await T.fetchDevice('USB');
-    state.connected=true;
+    state.connected=true; state.connectedIp='';
     toast(`已连接（USB）：${state.device.brand} ${state.device.model}`);
   } catch (err) {
     toast('USB 连接失败：'+err.message,'err',4800);
@@ -587,6 +602,107 @@ function bindNtpModal(){
   };
 }
 
+// ── 设备列表（存 NAS，跨端共享）──────────────────────────
+let _devices = [];
+async function devApi(body){
+  const T = await tango();
+  const r = await fetch(T.BRIDGE_BASE + '/devices', {
+    method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin', cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) throw new Error('设备接口 ' + r.status);
+  return r.json();
+}
+function devName(d){ return d.name || (((d.brand || '') + ' ' + (d.model || '')).trim() || d.ip); }
+function devLetter(d){ const n = devName(d); return n ? n.trim().charAt(0).toUpperCase() : '盒'; }
+function renderDeviceList(){
+  const box = $('#dev-list'); if (!box) return;
+  if (!_devices.length){ box.innerHTML = '<div class="dev-empty">还没有保存的设备。连上任意一台会自动收录，或点下方「＋ 添加新设备」。</div>'; return; }
+  const curIp = (state.connected && state.connectedIp) ? state.connectedIp : '';
+  box.innerHTML = _devices.map(d => {
+    const cur = curIp && d.ip === curIp;
+    return `
+    <div class="dev-item${d.pinned ? ' pinned' : ''}${cur ? ' cur' : ''}" data-id="${escapeHtml(d.id)}">
+      <div class="dev-row">
+        <div class="dev-av" style="background:${hue(d.ip)}">${escapeHtml(devLetter(d))}</div>
+        <div class="dev-info">
+          <div class="dev-name" title="${escapeHtml(devName(d))}">${d.pinned ? '📌 ' : ''}${escapeHtml(devName(d))}${cur ? '<span class="dev-cur">● 已连接</span>' : ''}</div>
+          <div class="dev-sub"><span class="dev-ip">${escapeHtml(d.ip)}</span><span class="dev-ok">已授权·免弹窗</span>${d.wireless ? '<span class="dev-wtag">📶 重启需重开无线调试</span>' : ''}</div>
+        </div>
+        <span class="dev-conn${cur ? ' off' : ''}">${cur ? '断开' : '连接 ›'}</span>
+        <span class="dev-more" data-menu="1" title="置顶 / 重命名 / 删除">⋮</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+function updateDevBadge(){ const c = $('#dev-count'); if (!c) return; if (_devices.length){ c.textContent = _devices.length; c.hidden = false; } else c.hidden = true; }
+async function loadDevices(){ try { const j = await devApi(); _devices = j.devices || []; } catch (e) { _devices = []; } renderDeviceList(); updateDevBadge(); }
+async function devAction(action, payload){
+  try { const j = await devApi(Object.assign({ action }, payload)); if (j.devices) _devices = j.devices; renderDeviceList(); updateDevBadge(); }
+  catch (e) { toast('操作失败：' + e.message, 'err', 3600); }
+}
+function openDevSheet(){ const m = $('#dev-modal'); if (m){ loadDevices(); m.hidden = false; } }
+function closeDevSheet(){ const m = $('#dev-modal'); if (m) m.hidden = true; }
+// 连上后按 ip 收录品牌+型号；仅网络连接有 ip，演示/USB 跳过。失败不影响连接
+async function saveConnectedDevice(ipArg, wirelessHint){
+  if (state.demo || !state.connected) return;
+  const ip = ipArg || state.ip || ($('#device-ip') ? $('#device-ip').value.trim() : '');
+  const dev = state.device || {};
+  if (!ip) return;
+  state.ip = ip;
+  // 无线调试判定：不靠"走的哪条连接路径"，直接问设备——Android 11+ 的「无线调试」开关=全局 adb_wifi_enabled=1。
+  // 配对路径已传 true 就信它；否则探测该设置。一旦为真就保留（重启后仍需重开无线调试）。
+  let wireless = wirelessHint === true;
+  if (!wireless) { try { const T = await tango(); const v = (await T.shell('settings get global adb_wifi_enabled')).trim(); if (v === '1') wireless = true; } catch (e) {} }
+  try { const j = await devApi({ action: 'add', ip, brand: dev.brand, model: dev.model, wireless }); if (j.devices) _devices = j.devices; renderDeviceList(); updateDevBadge(); } catch (e) {}
+}
+async function connectToDevice(d){ $('#device-ip').value = d.ip; state.ip = d.ip; closeDevSheet(); await doConnect(); }
+function editDeviceName(item, d){
+  const nameEl = item.querySelector('.dev-name'); if (!nameEl) return;
+  item.classList.add('editing');
+  const wrap = document.createElement('div'); wrap.className = 'dev-edit';
+  const inp = document.createElement('input'); inp.className = 'dev-name-edit'; inp.value = devName(d); inp.maxLength = 40; inp.placeholder = '设备名称';
+  const okBtn = document.createElement('button'); okBtn.type = 'button'; okBtn.className = 'dev-edit-ok'; okBtn.textContent = '确定';
+  const cancelBtn = document.createElement('button'); cancelBtn.type = 'button'; cancelBtn.className = 'dev-edit-cancel'; cancelBtn.textContent = '取消';
+  wrap.appendChild(inp); wrap.appendChild(okBtn); wrap.appendChild(cancelBtn);
+  nameEl.replaceWith(wrap);
+  inp.focus(); inp.select();
+  let done = false;
+  const finish = () => { if (done) return; done = true; renderDeviceList(); };
+  const commit = () => { if (done) return; done = true; const v = inp.value.trim(); if (v) devAction('rename', { id: d.id, name: v }); else renderDeviceList(); };
+  okBtn.addEventListener('click', commit);
+  cancelBtn.addEventListener('click', finish);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); finish(); } });
+}
+function bindDevices(){
+  const btn = $('#dev-btn'); if (btn) btn.addEventListener('click', openDevSheet);
+  const x = $('#dev-close'); if (x) x.addEventListener('click', closeDevSheet);
+  const m = $('#dev-modal'); if (m) m.addEventListener('click', e => { if (e.target === m) closeDevSheet(); });
+  const add = $('#dev-add');
+  if (add) add.addEventListener('click', () => { closeDevSheet(); const inp = $('#device-ip'); if (inp) { inp.focus(); inp.scrollIntoView({ block: 'center' }); } });
+  const box = $('#dev-list');
+  if (box) box.addEventListener('click', e => {
+    const item = e.target.closest('.dev-item'); if (!item) return;
+    const d = _devices.find(x => x.id === item.dataset.id); if (!d) return;
+    if (item.classList.contains('editing')) return;   // 编辑态：只认框内操作，绝不触发连接
+    if (e.target.closest('.dev-more')) {
+      const prev = item.querySelector('.dev-acts'); if (prev) { prev.remove(); return; }
+      const acts = document.createElement('div'); acts.className = 'dev-acts';
+      acts.innerHTML = `<button data-a="pin">${d.pinned ? '取消置顶' : '置顶'}</button><button data-a="rename">重命名</button><button class="danger" data-a="delete">删除</button>`;
+      item.appendChild(acts);
+      acts.addEventListener('click', ev => {
+        const a = ev.target.dataset.a; if (!a) return;
+        if (a === 'pin') devAction('pin', { id: d.id, pinned: !d.pinned });
+        else if (a === 'rename') editDeviceName(item, d);
+        else if (a === 'delete') { if (confirm(`删除设备「${devName(d)}」？`)) devAction('delete', { id: d.id }); }
+      });
+      return;
+    }
+    if (e.target.closest('input,button,a')) return;   // 输入框/按钮不连带连接
+    if (e.target.closest('.dev-row')) connectToDevice(d);
+  });
+}
+
 // ── 日志（一次 logcat -d 抓取；连续流下一步接入）────────
 function bindLog(){
   $('#log-start').onclick=async()=>{ if(!state.connected){toast('未连接设备','warn');return;} if(state.demo){toast('（演示）日志稍后接入','warn');return;}
@@ -655,8 +771,9 @@ function showInsecureDialog(){
 
 // ── 启动 ───────────────────────────────────────────────
 function boot(){
-  bindProto(); bindHeader(); bindTabs(); bindTabsNav(); bindInstall(); bindApps(); bindRemote(); bindNtpModal(); bindLog();
+  bindProto(); bindHeader(); bindTabs(); bindTabsNav(); bindInstall(); bindApps(); bindRemote(); bindNtpModal(); bindLog(); bindDevices();
   renderStatus();
+  loadDevices();
   // ── 飞牛版钩子（由 patch-app-fnos.py 在构建期注入，桌面源码不含此段）──
   window.__boxadb = { addFiles, toast };
   import('../fnos/nas-pick.js').catch(() => {});

@@ -340,3 +340,47 @@ input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(61,220,132,.16)
 .ntp-item.err .ntp-dot{background:rgba(255,92,92,.18);border-color:var(--danger);color:#ffb3b3}
 #ntp-verify b{color:#fff}
 .ntp-warn{color:var(--warn)}
+
+/* 设备列表：触发按钮 + 弹层 + 卡片 + 操作 */
+.btn.dev{background:rgba(45,212,191,.14);color:var(--teal);border-color:rgba(45,212,191,.4)}
+.btn.dev:hover{border-color:var(--teal);color:#fff}
+.dev-badge{background:var(--teal);color:#04231f;border-radius:999px;font-size:11px;padding:0 6px;margin-left:6px;font-weight:700}
+#dev-modal{position:fixed;inset:0;background:rgba(2,8,14,.66);display:flex;align-items:flex-end;justify-content:center;z-index:100;padding:0}
+#dev-modal[hidden]{display:none}
+.dev-sheet{width:100%;max-width:460px;background:var(--panel);border:1px solid var(--line);border-bottom:none;border-radius:16px 16px 0 0;padding:16px;max-height:82vh;overflow:auto}
+@media(min-width:560px){#dev-modal{align-items:center;padding:16px}.dev-sheet{border-radius:16px;border-bottom:1px solid var(--line)}}
+.dev-head{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600;color:var(--text);margin-bottom:12px}
+.dev-sub-muted{font-size:11px;font-weight:400;color:var(--muted)}
+.dev-x{cursor:pointer;font-size:20px;color:var(--muted);line-height:1;padding:0 4px}
+.dev-x:hover{color:#fff}
+.dev-item{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:11px;margin-bottom:9px}
+.dev-item.pinned{border-color:rgba(45,212,191,.4)}
+.dev-row{display:flex;align-items:center;gap:12px;cursor:pointer}
+.dev-av{width:38px;height:38px;border-radius:10px;flex:0 0 38px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:16px}
+.dev-info{flex:1;min-width:0}
+.dev-name{font-size:14px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev-name-edit{width:100%;background:var(--bg);border:1px solid var(--accent);border-radius:8px;color:#fff;font-size:14px;padding:5px 8px;outline:none}
+.dev-sub{font-size:11.5px;color:var(--muted);margin-top:2px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.dev-sub .dev-ip{font-family:ui-monospace,monospace;color:#9fb0c0}
+.dev-ok{font-size:10px;color:var(--accent);background:rgba(61,220,132,.13);padding:1px 6px;border-radius:20px}
+.dev-conn{color:var(--accent);font-size:12px;font-weight:600;white-space:nowrap}
+.dev-more{color:var(--muted);font-size:18px;cursor:pointer;flex:0 0 auto;padding:0 4px}
+.dev-more:hover{color:#fff}
+.dev-acts{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.dev-acts button{flex:1;background:var(--bg);border:1px solid var(--line-2);color:var(--text);border-radius:8px;padding:7px;font-size:12.5px;cursor:pointer}
+.dev-acts button:hover{border-color:var(--accent);color:#fff}
+.dev-acts button.danger:hover{border-color:var(--danger);color:#ffd7d7}
+.dev-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:11px;border:1px dashed var(--line-2);border-radius:12px;background:none;color:var(--teal);font-size:13.5px;cursor:pointer;margin-top:4px}
+.dev-add:hover{border-color:var(--teal);color:#fff}
+.dev-empty{text-align:center;color:var(--muted);font-size:13px;padding:18px 8px}
+.dev-edit{display:flex;align-items:center;gap:6px}
+.dev-edit .dev-name-edit{flex:1;min-width:0;background:var(--bg);border:1px solid var(--accent);border-radius:8px;color:#fff;font-size:14px;padding:5px 8px;outline:none}
+.dev-edit-ok,.dev-edit-cancel{border-radius:8px;padding:5px 10px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.dev-edit-ok{background:var(--accent);color:#04120a;font-weight:700;border:1px solid transparent}
+.dev-edit-cancel{background:none;color:var(--muted);border:1px solid var(--line-2)}
+.dev-item.editing{cursor:default}
+.dev-wtag{font-size:10px;color:var(--warn);background:rgba(255,180,84,.15);padding:1px 6px;border-radius:20px;white-space:nowrap}
+.dev-item.cur{border-color:rgba(61,220,132,.5);background:rgba(61,220,132,.06)}
+.dev-cur{font-size:10.5px;font-weight:600;color:var(--accent);background:rgba(61,220,132,.15);padding:1px 7px;border-radius:20px;margin-left:8px;white-space:nowrap}
+.dev-conn.off{color:var(--muted)}
+.dev-conn.off:hover{color:var(--danger)}

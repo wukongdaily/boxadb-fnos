@@ -21,6 +21,7 @@ const mdns = require('./pair/mdns.js');
 const keystore = require('./pair/keystore.js');
 const wireless = require('./pair/index.js');
 const pairApi = require('./pair/api.js');
+const devices = require('./devices.js');
 
 // ── 配置（飞牛生命周期注入；本地开发可省略）──
 const conf = {
@@ -425,6 +426,26 @@ async function handleDiscover(req, res) {
 
 const url_q = (req, k) => { try { return new URL(req.url, 'http://x').searchParams.get(k) || ''; } catch { return ''; } };
 
+// ── 设备列表（NAS 共享，跨端）──
+async function handleDevicesGet(req, res) {
+  if (!apiGuard(req, res)) return;
+  json(res, 200, { devices: devices.list() });
+}
+async function handleDevices(req, res) {
+  if (!apiGuard(req, res)) return;
+  let b;
+  try { b = await readBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
+  const act = String(b.action || '').toLowerCase();
+  if (act === 'add') {
+    const d = devices.upsert({ ip: b.ip, port: b.port, name: b.name, brand: b.brand, model: b.model, wireless: b.wireless });
+    return d ? json(res, 200, { device: d, devices: devices.list() }) : json(res, 400, { error: 'bad-ip' });
+  }
+  if (act === 'rename') { const d = devices.patch({ id: b.id, name: b.name }); return d ? json(res, 200, { device: d, devices: devices.list() }) : json(res, 404, { error: 'not-found' }); }
+  if (act === 'pin')    { const d = devices.patch({ id: b.id, pinned: !!b.pinned }); return d ? json(res, 200, { device: d, devices: devices.list() }) : json(res, 404, { error: 'not-found' }); }
+  if (act === 'delete') { return devices.remove({ id: b.id }) ? json(res, 200, { devices: devices.list() }) : json(res, 404, { error: 'not-found' }); }
+  json(res, 400, { error: 'unknown-action' });
+}
+
 // ── HTTP 服务 ──
 const app = http.createServer((req, res) => {
   let url;
@@ -435,6 +456,7 @@ const app = http.createServer((req, res) => {
   if (url.pathname === apiPost && req.method === 'POST') { handlePair(req, res); return; }
   if (url.pathname === apiRecover && (req.method === 'POST' || req.method === 'GET')) { handleRecover(req, res); return; }
   if (url.pathname === `${conf.prefix}/discover` && req.method === 'GET') { handleDiscover(req, res); return; }
+  if (url.pathname === `${conf.prefix}/devices` && req.method === 'POST') { handleDevices(req, res); return; }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405).end('method not allowed');
     return;
@@ -443,6 +465,7 @@ const app = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('boxadb fnos ok\n');
     return;
   }
+  if (url.pathname === `${conf.prefix}/devices` && req.method === 'GET') { handleDevicesGet(req, res); return; }
   // 方案 B：把 NAS 这把统一 adb key 下发给「已鉴权的管理员浏览器」，让各端用它签名，
   // 设备只需对这把 key 授权一次即可跨端免重复。私钥仅走同源 https + 管理员会话，不外泄。
   if (url.pathname === `${conf.prefix}/adbkey` && req.method === 'GET') {
@@ -482,6 +505,7 @@ const say = (...a) => console.log(new Date().toISOString(), ...a);
 
 function boot() {
   keystore.init(conf.stateDir);
+  devices.init(conf.stateDir);
   if (conf.socketPath) {
     try { fs.rmSync(conf.socketPath, { force: true }); } catch {}
     app.listen(conf.socketPath, () => {

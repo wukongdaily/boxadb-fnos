@@ -34,6 +34,7 @@
         <input id="device-ip" type="text" inputmode="decimal" autocomplete="off"
                placeholder="盒子 IP，如 192.168.66.172" spellcheck="false" />
         <button id="connect-btn" class="btn primary">连接</button>
+        <button id="dev-btn" type="button" class="btn dev" title="保存过的盒子，点一下直接连">📱 我的设备<span id="dev-count" class="dev-badge" hidden></span></button>
         <!-- 默认隐藏：仅 Pages / 桌面版且浏览器支持 WebUSB 时由 app.js 显示 -->
         <button id="usb-toggle" type="button" class="btn subtle" hidden title="用 USB 数据线直连（需 Chrome / Edge）">🔌 USB 直连</button>
         <button id="wl-toggle" type="button" class="btn subtle" hidden title="Android 11+ 无线调试：用配对码配对，自动固定 5555">📶 无线调试</button>
@@ -264,6 +265,15 @@
       <button id="ntp-reboot" class="btn primary" disabled>🔄 重启盒子并生效</button>
       <button id="ntp-close" class="btn subtle">取消</button>
       <p class="modal-sub">重启期间盒子会断开约 30–60 秒，本页连接随之失效，等它开机后重新填 IP 连接即可。这几项<b>只需设置一次</b>，以后不用重复执行。</p>
+    </div>
+  </div>
+
+  <!-- 设备列表（存 NAS，跨端共享）：点「📱 我的设备」弹出 -->
+  <div id="dev-modal" hidden>
+    <div class="dev-sheet" role="dialog" aria-label="我的设备">
+      <div class="dev-head"><span>我的设备 · <span class="dev-sub-muted">存 NAS，手机/电脑共用</span></span><span class="dev-x" id="dev-close" title="关闭">×</span></div>
+      <div id="dev-list"></div>
+      <button class="dev-add" id="dev-add">＋ 添加新设备（IP / 无线调试配对）</button>
     </div>
   </div>
 
