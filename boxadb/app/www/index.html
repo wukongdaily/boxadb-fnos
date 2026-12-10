@@ -85,9 +85,12 @@
 
     <!-- 安装 -->
     <section class="panel" id="view-install">
-      <div class="panel-head">
-        <h2>安装应用</h2>
-        <p class="muted">拖入或选择安装包，自动识别 <code>.apk</code> / <code>.xapk</code> / <code>.apkm</code> 支持流式安装，不占盒子存储。</p>
+      <div class="panel-head has-action">
+        <div>
+          <h2>安装应用</h2>
+          <p class="muted">拖入或选择安装包，自动识别 <code>.apk</code> / <code>.xapk</code> / <code>.apkm</code> 支持流式安装，不占盒子存储。</p>
+        </div>
+        <a class="btn ghost rec-entry" href="https://wukongdaily.github.io/resources.html" target="_blank" rel="noopener">🎯 推荐安装</a>
       </div>
 
       <div class="dropzone" id="dropzone" tabindex="0">
@@ -95,6 +98,7 @@
         <p class="dz-title">把安装包拖到这里</p>
         <p class="muted">或</p>
         <button class="btn ghost" id="pick-files">选择文件</button>
+        <p class="dz-extra">手头没有安装包？去 <a href="https://wukongdaily.github.io/resources.html" target="_blank" rel="noopener">推荐安装</a> 挑现成的（含 XAPK / APKM 合集）</p>
         <input type="file" id="file-input" accept=".apk,.xapk,.apks,.apkm,application/vnd.android.package-archive" multiple hidden />
       </div>
 
@@ -165,6 +169,7 @@
         <div class="device-actions">
           <h3>设备操作</h3>
           <button class="btn action" data-act="screenshot">📸 截屏并下载</button>
+          <button class="btn action" data-act="ntpfix" title="把时间服务器和网络探测改成国内可用地址，写完需重启一次生效">🕒 一键修改NTP并重启</button>
           <button class="btn action" data-act="reboot">🔄 重启</button>
         </div>
       </div>
@@ -247,6 +252,20 @@
       </svg>
     </a>
   </footer>
+
+  <!-- 一键修改 NTP 与网络探测：写完必须重启才生效，重启前在这里确认 -->
+  <div id="ntp-modal" hidden>
+    <div class="modal-card">
+      <h3 id="ntp-title">正在把时间和网络探测改成国内地址</h3>
+      <p class="modal-sub">安卓原生 TV 出厂把时间校验指向 <b>pool.ntp.org</b>、把「有没有网」的探测指向 <b>Google 的地址</b>，国内访问不到就会校验失败 —— 于是时钟跑偏、系统误判成没网，接着各种联网异常。下面这几项写完需要<b>重启一次</b>才生效。</p>
+      <ul class="ntp-list" id="ntp-list"></ul>
+      <p class="modal-sub" id="ntp-verify" hidden></p>
+      <p class="modal-sub ntp-warn" id="ntp-warn" hidden>有项目没能生效（多为系统限制或没权限）。可以先重启试试，也可以打开「ADB 终端」手动执行上面列出的命令。</p>
+      <button id="ntp-reboot" class="btn primary" disabled>🔄 重启盒子并生效</button>
+      <button id="ntp-close" class="btn subtle">取消</button>
+      <p class="modal-sub">重启期间盒子会断开约 30–60 秒，本页连接随之失效，等它开机后重新填 IP 连接即可。这几项<b>只需设置一次</b>，以后不用重复执行。</p>
+    </div>
+  </div>
 
   <!-- 非加密访问引导弹窗（浏览器禁止 http 页面生成 ADB 密钥）-->
   <div id="insecure-modal" hidden>

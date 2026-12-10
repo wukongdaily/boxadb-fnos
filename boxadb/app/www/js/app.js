@@ -419,7 +419,8 @@ function bindInstall(){ const dz=$('#dropzone'), input=$('#file-input');
         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
       input.accept = 'application/octet-stream';
     }
-  dz.addEventListener('click',e=>{ if(e.target.tagName!=='BUTTON') input.click(); });
+  // 拖拽区整体可点=打开文件选择器，但区内的按钮/链接要各自生效，不能顺带弹选择器
+  dz.addEventListener('click',e=>{ if(!e.target.closest('button,a')) input.click(); });
   $('#pick-files').addEventListener('click',()=>input.click());
   input.addEventListener('change',()=>{ addFiles(input.files); input.value=''; });
   ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag');}));
@@ -501,9 +502,10 @@ function bindRemote(){
 }
 async function runDeviceAction(act,btn){
   if(!state.connected){ toast('未连接设备','warn'); return; }
-  const names={screenshot:'截屏',reboot:'重启'};
+  const names={screenshot:'截屏',reboot:'重启',ntpfix:'修改NTP'};
   const label=names[act]||act;
-  if(state.demo){ toast(`（演示）${label}`,'warn'); return; }
+  if(state.demo && act!=='ntpfix'){ toast(`（演示）${label}`,'warn'); return; }
+  if(act==='ntpfix') return ntpFix(btn);
   if(act==='reboot' && !confirm('确认重启盒子？')) return;
   btn.disabled=true;
   try { const T=await tango();
@@ -512,6 +514,78 @@ async function runDeviceAction(act,btn){
   } catch(err){ toast(label+' 失败：'+err.message,'err',4200); } finally { btn.disabled=false; }
 }
 function downloadBlob(blob,name){ const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); }
+
+// ── 一键修改 NTP 与网络探测 ──────────────────────────────
+// 原生 TV 出厂指向 pool.ntp.org 与 Google 的连通性探测地址，国内取不到 →
+// 时间校验失败 + 系统误判无网。这里把 5 项改成国内可用地址，写完必须重启才生效，
+// 所以重启交给自定义弹框确认（不用浏览器原生 confirm）。
+const NTP_ITEMS = [
+  { key:'ntp_server',                       val:'ntp3.aliyun.com',                          label:'时间服务器 → 阿里 NTP' },
+  { key:'captive_portal_mode',              val:'1',                                        label:'连通性探测 → 只探测 URL' },
+  { key:'captive_portal_detection_enabled', val:'1',                                        label:'开启连通性探测' },
+  { key:'captive_portal_use_https',         val:'0',                                        label:'探测走 HTTP' },
+  { key:'captive_portal_http_url',          val:'http://connect.rom.miui.com/generate_204',  label:'探测地址 → 小米 204 接口' },
+];
+function ntpCmd(it){ return `settings put global ${it.key} ${it.val}`; }
+function renderNtpList(results){
+  $('#ntp-list').innerHTML = NTP_ITEMS.map(it => {
+    const st = results.get(it.key) || 'todo';
+    const icon = st === 'ok' ? '✓' : st === 'err' ? '!' : '·';
+    return `<li class="ntp-item ${st}"><span class="ntp-dot">${icon}</span><span>${it.label}</span><code>${it.key}</code></li>`;
+  }).join('');
+}
+async function ntpFix(btn){
+  const m = $('#ntp-modal'); if(!m) return;
+  const title = $('#ntp-title'), okBtn = $('#ntp-reboot'), verify = $('#ntp-verify'), warnEl = $('#ntp-warn');
+  const results = new Map();
+  renderNtpList(results);
+  title.textContent = '正在把时间和网络探测改成国内地址';
+  okBtn.disabled = true; okBtn.textContent = '🔄 重启盒子并生效';
+  verify.hidden = true; warnEl.hidden = true;
+  m.hidden = false;
+  btn.disabled = true;
+  let failed = 0;
+  try {
+    if (state.demo) {                       // 演示模式：只走界面，不碰设备
+      for (const it of NTP_ITEMS){ await sleep(200); results.set(it.key, 'ok'); renderNtpList(results); }
+      verify.hidden = false; verify.textContent = '（演示模式）未连接真机，仅演示流程与界面。';
+    } else {
+      const T = await tango();
+      for (const it of NTP_ITEMS){
+        try { await T.shell(ntpCmd(it)); results.set(it.key, 'ok'); }
+        catch { results.set(it.key, 'err'); failed++; }
+        renderNtpList(results);
+      }
+      // 回读校验：命令没报错不等于系统真存下了，逐项读回来给用户看
+      try {
+        const out = await T.shell(NTP_ITEMS.map(it => `settings get global ${it.key}`).join(';'));
+        const lines = out.split(/\r?\n/).map(s => s.trim());
+        const got = NTP_ITEMS.map((it, i) => ({ it, v: lines[i] || '' }));
+        const wrong = got.filter(g => g.v !== g.it.val);
+        verify.hidden = false;
+        verify.innerHTML = '回读校验：' + got.map(g =>
+          `<code>${g.it.key}</code>=<b>${escapeHtml(g.v || '空')}</b>`).join('　');
+        if (wrong.length){ failed += wrong.length; }
+      } catch (err){ verify.hidden = false; verify.textContent = '回读校验失败：' + err.message; }
+      if (failed) warnEl.hidden = false;
+    }
+    title.textContent = failed ? `有 ${failed} 项没能生效` : '已写入，重启后生效';
+    okBtn.disabled = false;
+  } finally { btn.disabled = false; }
+}
+function bindNtpModal(){
+  const m = $('#ntp-modal'); if(!m) return;
+  $('#ntp-close').onclick = () => { m.hidden = true; };
+  $('#ntp-reboot').onclick = async () => {
+    const b = $('#ntp-reboot'); b.disabled = true; b.textContent = '正在发送重启…';
+    try {
+      if (!state.demo){ const T = await tango(); await T.reboot(''); }
+      m.hidden = true; b.textContent = '🔄 重启盒子并生效';
+      toast('已发送重启，等盒子开机后重新填 IP 连接', 'ok', 4200);
+    } catch (err){ toast('重启失败：' + err.message, 'err', 4200); }
+    finally { b.disabled = false; }
+  };
+}
 
 // ── 日志（一次 logcat -d 抓取；连续流下一步接入）────────
 function bindLog(){
@@ -581,7 +655,7 @@ function showInsecureDialog(){
 
 // ── 启动 ───────────────────────────────────────────────
 function boot(){
-  bindProto(); bindHeader(); bindTabs(); bindTabsNav(); bindInstall(); bindApps(); bindRemote(); bindLog();
+  bindProto(); bindHeader(); bindTabs(); bindTabsNav(); bindInstall(); bindApps(); bindRemote(); bindNtpModal(); bindLog();
   renderStatus();
   // ── 飞牛版钩子（由 patch-app-fnos.py 在构建期注入，桌面源码不含此段）──
   window.__boxadb = { addFiles, toast };
