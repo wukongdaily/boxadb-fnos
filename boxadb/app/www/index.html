@@ -70,8 +70,9 @@
     <div class="tabs-wrap">
       <button class="tabs-arrow left" id="tabs-left" aria-label="向左滚动">‹</button>
       <nav class="tabs" id="tabs">
-        <button class="tab active" data-view="install">📦 安装应用</button>
-        <button class="tab" data-view="device">📺 设备信息</button>
+        <button class="tab active" data-view="device">📺 设备信息</button>
+        <button class="tab" data-view="install">📦 安装应用</button>
+        <button class="tab" data-view="text">⌨️ 文字输入</button>
         <button class="tab" data-view="terminal"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>ADB 终端</button>
         <button class="tab" data-view="apps">🗂 应用管理</button>
         <button class="tab" data-view="remote">🎮 遥控器</button>
@@ -85,7 +86,7 @@
   <main class="content">
 
     <!-- 安装 -->
-    <section class="panel" id="view-install">
+    <section class="panel hidden" id="view-install">
       <div class="panel-head has-action">
         <div>
           <h2>安装应用</h2>
@@ -176,6 +177,40 @@
       </div>
     </section>
 
+    <!-- 文字输入（基于内置 ADBKeyBoard）-->
+    <section class="panel hidden" id="view-text">
+      <div class="panel-head">
+        <h2>文字输入</h2>
+        <p class="muted">把中文 / emoji 直接打进电视上当前聚焦的输入框，比遥控器一个键一个键敲快得多。</p>
+      </div>
+
+      <div class="ti-box ti-setup" id="ti-setup">
+        <h4 id="ti-sh">⚠️ 文字输入未启用</h4>
+        <p id="ti-sp">需要一个极小的输入法 <b>ADBKeyBoard</b>（已内置，约 18 KB，无广告、不联网）。点「启用」会自动安装并设为当前输入法。</p>
+        <div class="ti-setup-actions">
+          <button class="btn primary" id="ti-enable">⚡ 一键启用文字输入</button>
+          <button class="btn ghost ti-restore-btn" id="ti-restore" hidden>↩️ 恢复原输入法</button>
+        </div>
+      </div>
+
+      <div class="ti-box">
+        <textarea id="ti-input" placeholder="输入要发送到盒子的文字（支持中文、emoji）…" disabled></textarea>
+        <div class="ti-sendrow">
+          <button class="btn primary" id="ti-send" disabled>发送 ›</button>
+          <button class="btn ghost" id="ti-paste" disabled>📋 粘贴并发送</button>
+        </div>
+        <div class="ti-chips">
+          <button class="ti-chip" id="ti-clear" title="清空电视输入框里已输入的内容">清空输入框</button>
+          <button class="ti-chip" id="ti-back" title="删除一个字符（可长按连点）">退格 ⌫</button>
+          <button class="ti-chip" id="ti-enter">回车 · 搜索</button>
+        </div>
+        <div class="ti-hint">💡 先用<b>遥控器</b>把光标移到电视上的输入框再发送。发多了用「清空输入框 / 退格」直接删，<b>不用退回原输入法</b>。</div>
+        <div class="ti-imeline" id="ti-imelabel">当前输入法：<code>—</code></div>
+      </div>
+
+      <p class="ti-credit">文字输入基于开源 <b>ADBKeyBoard</b>（GPL-2.0，© senzhk），已内置于本应用。</p>
+    </section>
+
     <!-- 终端 -->
     <section class="panel hidden" id="view-terminal">
       <div class="panel-head">
@@ -202,7 +237,7 @@
     </section>
 
     <!-- 设备 -->
-    <section class="panel hidden" id="view-device">
+    <section class="panel" id="view-device">
       <div class="panel-head">
         <h2>设备信息</h2>
         <p class="muted">已连接设备的只读信息。</p>

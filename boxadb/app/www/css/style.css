@@ -373,6 +373,31 @@ input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(61,220,132,.16)
 .dev-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:11px;border:1px dashed var(--line-2);border-radius:12px;background:none;color:var(--teal);font-size:13.5px;cursor:pointer;margin-top:4px}
 .dev-add:hover{border-color:var(--teal);color:#fff}
 .dev-empty{text-align:center;color:var(--muted);font-size:13px;padding:18px 8px}
+/* 文字输入（ADBKeyBoard）*/
+.ti-box{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.ti-setup{border-color:rgba(255,180,84,.4);background:rgba(255,180,84,.06)}
+.ti-setup.ready{border-color:rgba(61,220,132,.4);background:rgba(61,220,132,.06)}
+.ti-setup h4{margin:0 0 6px;font-size:14.5px;color:#fff}
+.ti-setup p{margin:0 0 12px;font-size:12.5px;color:var(--muted);line-height:1.7}
+.ti-setup p b{color:var(--text)}
+.ti-setup-actions{display:flex;gap:10px;flex-wrap:wrap}
+.ti-setup-actions .btn.primary{flex:1;min-width:160px}
+#ti-input{width:100%;min-height:96px;background:var(--bg);border:1px solid var(--line-2);border-radius:10px;color:var(--text);font-size:15px;padding:12px;outline:none;resize:vertical;font-family:inherit}
+#ti-input:focus{border-color:var(--accent)}
+#ti-input:disabled{opacity:.5}
+.ti-sendrow{display:flex;gap:8px;margin-top:10px}
+.ti-sendrow .btn.primary{flex:1}
+.ti-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ti-chip{font-size:12.5px;color:var(--text);background:var(--bg);border:1px solid var(--line-2);border-radius:999px;padding:7px 14px;cursor:pointer}
+.ti-chip:hover{border-color:var(--accent);color:#fff}
+.ti-hint{font-size:12px;color:var(--muted);margin-top:12px}
+.ti-hint b{color:var(--teal)}
+.ti-imeline{font-size:12.5px;color:var(--muted);margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.ti-imeline code{color:#9fb0c0}
+.ti-restore-btn{font-size:13px;padding:8px 14px;color:var(--warn);border-color:rgba(255,180,84,.4)}
+.ti-restore-btn:hover{color:#fff;border-color:var(--warn)}
+.ti-credit{font-size:11.5px;color:var(--muted-2,#6b7688);margin:2px 2px 0}
+.ti-credit b{color:var(--muted)}
 .dev-edit{display:flex;align-items:center;gap:6px}
 .dev-edit .dev-name-edit{flex:1;min-width:0;background:var(--bg);border:1px solid var(--accent);border-radius:8px;color:#fff;font-size:14px;padding:5px 8px;outline:none}
 .dev-edit-ok,.dev-edit-cancel{border-radius:8px;padding:5px 10px;font-size:12.5px;cursor:pointer;white-space:nowrap}

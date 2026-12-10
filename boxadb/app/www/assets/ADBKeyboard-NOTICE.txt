@@ -1,0 +1,8 @@
+内置组件：ADBKeyBoard
+用途：文字输入（把中文/emoji 通过 adb 广播打进电视聚焦输入框）
+来源：https://github.com/senzhk/ADBKeyBoard  （release v2.5-dev）
+包名：com.android.adbkeyboard   输入法：com.android.adbkeyboard/.AdbIME
+许可：GPL-2.0（全文见同目录 ADBKeyboard-GPL-2.0.txt）
+说明：本应用仅原样内置、未修改该 APK，通过 Android 系统广播调用，不与本应用代码链接；
+      源码可从上述 GitHub 仓库获取。本应用自身代码为 MIT（见仓库根 LICENSE）。
+文件：ADBKeyboard.apk

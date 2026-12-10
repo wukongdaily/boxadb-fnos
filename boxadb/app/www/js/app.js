@@ -114,6 +114,7 @@ async function doConnect() {
     toast(`已连接：${state.device.brand} ${state.device.model}`);
     renderDiag();
     saveConnectedDevice(ip);
+    activateTab('device');
   } catch (err) {
     renderDiag();
     // 端口不对的几种表现都给一次机会：A=5555 没人监听，C=有应答但不是明文 ADB，T=明文撞进加密端口
@@ -133,6 +134,7 @@ async function finishConnect(T, ip, msg) {
   renderDiag();
   saveConnectedDevice(ip);
   toast(msg || '已连接');
+  activateTab('device');
   return true;
 }
 
@@ -283,6 +285,7 @@ async function showPortDialog(ip, reason){
       toast('已固定为 5555。第一次连本页面时电视会弹「允许 USB 调试」，点允许即可', '', 9000);
       renderDiag();
       saveConnectedDevice(ip, true);
+      activateTab('device');
       const allow=$('#pair-allow'); if (allow) allow.hidden = true;
     }catch(err){
       renderDiag();
@@ -322,6 +325,7 @@ async function doConnectUsb() {
     state.device=await T.fetchDevice('USB');
     state.connected=true; state.connectedIp='';
     toast(`已连接（USB）：${state.device.brand} ${state.device.model}`);
+    activateTab('device');
   } catch (err) {
     toast('USB 连接失败：'+err.message,'err',4800);
   } finally { state.connecting=false; renderStatus(); if (state.connected) refreshApps(); }
@@ -365,7 +369,16 @@ function bindTabs(){
     const view=$('#view-'+t.dataset.view); view.classList.remove('hidden');
     try { t.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'}); } catch {}
     if(t.dataset.view==='terminal'){ BoxTerm.open($('#term')); }
+    if(t.dataset.view==='text'){ tiRefresh(); }
   }));
+}
+// 程序主动切到某个标签（连接成功后跳「设备信息」用）
+function activateTab(view){
+  const t = document.querySelector('.tab[data-view="'+view+'"]'); if (!t) return;
+  $$('.tab').forEach(x=>x.classList.remove('active')); t.classList.add('active');
+  $$('.panel').forEach(p=>p.classList.add('hidden'));
+  const v = $('#view-'+view); if (v) v.classList.remove('hidden');
+  try { t.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'}); } catch {}
 }
 // 标签条溢出时，用左右箭头引导“还能滑”；能排下时自动隐藏
 function bindTabsNav(){
@@ -703,6 +716,83 @@ function bindDevices(){
   });
 }
 
+// ── 文字输入（内置 ADBKeyBoard）──────────────────────────
+const ADBK_PKG = 'com.android.adbkeyboard';
+const ADBK_IME = 'com.android.adbkeyboard/.AdbIME';
+let _tiOrigIme = '';   // 启用前记录的原始输入法，用于恢复
+const b64utf8 = (s) => { const b = new TextEncoder().encode(s); let bin = ''; for (const x of b) bin += String.fromCharCode(x); return btoa(bin); };
+async function tiBroadcast(action, extra) { const T = await tango(); return T.shell(`am broadcast -a ${action}${extra ? ' ' + extra : ''}`); }
+async function tiRefresh(){
+  const box = $('#ti-setup'); if (!box) return;
+  const sh = $('#ti-sh'), sp = $('#ti-sp'), en = $('#ti-enable'), inp = $('#ti-input'),
+        send = $('#ti-send'), paste = $('#ti-paste'), restore = $('#ti-restore'), lbl = $('#ti-imelabel');
+  const lock = () => { inp.disabled = send.disabled = paste.disabled = true; restore.hidden = true; };
+  if (!state.connected){ box.className = 'ti-box ti-setup'; sh.textContent = '未连接设备';
+    sp.textContent = '先连接一台盒子，才能使用文字输入。'; en.style.display = 'none'; lock(); lbl.innerHTML = '当前输入法：<code>—</code>'; return; }
+  const T = await tango();
+  let installed = false, cur = '';
+  try { installed = (await T.shell('pm list packages ' + ADBK_PKG)).includes(ADBK_PKG);
+        cur = (await T.shell('settings get secure default_input_method')).trim(); } catch (e) {}
+  const isAdbk = cur.includes('adbkeyboard');
+  const curLabel = (cur && cur !== 'null') ? cur.split('/').pop() : '系统默认';
+  lbl.innerHTML = '当前输入法：<code>' + escapeHtml(isAdbk ? 'ADBKeyBoard' : curLabel) + '</code>';
+  if (installed && isAdbk){
+    box.className = 'ti-box ti-setup ready'; sh.textContent = '✅ 文字输入已就绪';
+    sp.innerHTML = 'ADBKeyBoard 已是当前输入法，可直接把文字发进电视聚焦的输入框。用完点下方「恢复原输入法」。';
+    en.style.display = 'none'; inp.disabled = send.disabled = paste.disabled = false; restore.hidden = false;
+  } else if (installed){
+    box.className = 'ti-box ti-setup'; sh.textContent = '⚠️ 已安装，但未设为当前输入法';
+    sp.innerHTML = 'ADBKeyBoard 已装，但当前输入法不是它。点「启用」切过去即可发送。';
+    en.style.display = ''; en.textContent = '⚡ 设为当前输入法'; lock();
+  } else {
+    box.className = 'ti-box ti-setup'; sh.textContent = '⚠️ 文字输入未启用';
+    sp.innerHTML = '需要一个极小的输入法 <b>ADBKeyBoard</b>（已内置，约 18 KB，无广告、不联网）。点「启用」会自动安装并设为当前输入法。';
+    en.style.display = ''; en.textContent = '⚡ 一键启用文字输入'; lock();
+  }
+}
+async function tiEnable(btn){
+  if (!state.connected){ toast('未连接设备', 'warn'); return; }
+  const T = await tango(); btn.disabled = true; const old = btn.textContent;
+  try {
+    const cur = (await T.shell('settings get secure default_input_method')).trim();
+    if (cur && cur !== 'null' && !cur.includes('adbkeyboard')) _tiOrigIme = cur;
+    if (!(await T.shell('pm list packages ' + ADBK_PKG)).includes(ADBK_PKG)){
+      btn.textContent = '安装 ADBKeyBoard…';
+      const r = await fetch(T.BRIDGE_BASE + '/assets/ADBKeyboard.apk'); if (!r.ok) throw new Error('内置 APK 读取失败 ' + r.status);
+      const file = new File([await r.blob()], 'ADBKeyBoard.apk', { type: 'application/vnd.android.package-archive' });
+      await T.installFile(file);
+    }
+    btn.textContent = '切换输入法…';
+    await T.shell('ime enable ' + ADBK_IME);
+    await T.shell('ime set ' + ADBK_IME);
+    toast('已启用 · 现在可发送文字', 'ok');
+  } catch (err){ toast('启用失败：' + err.message, 'err', 4200); }
+  finally { btn.disabled = false; btn.textContent = old; tiRefresh(); }
+}
+async function tiSend(){
+  const v = $('#ti-input').value; if (!v){ toast('请输入文字', 'warn'); return; }
+  try { await tiBroadcast('ADB_INPUT_B64', "--es msg '" + b64utf8(v) + "'"); $('#ti-input').value = ''; toast('已发送', 'ok', 1600); }
+  catch (e){ toast('发送失败：' + e.message, 'err'); }
+}
+async function tiRestore(btn){
+  const T = await tango(); btn.disabled = true;
+  try { await T.shell(_tiOrigIme ? ('ime set ' + _tiOrigIme) : 'ime reset'); toast('已恢复原输入法', 'ok'); }
+  catch (e){ toast('恢复失败：' + e.message, 'err'); }
+  finally { btn.disabled = false; tiRefresh(); }
+}
+function bindTextTab(){
+  $('#ti-enable').addEventListener('click', (e) => tiEnable(e.currentTarget));
+  $('#ti-send').addEventListener('click', tiSend);
+  $('#ti-restore').addEventListener('click', (e) => tiRestore(e.currentTarget));
+  $('#ti-clear').addEventListener('click', async () => { $('#ti-input').value = ''; try { await tiBroadcast('ADB_CLEAR_TEXT'); toast('已清空', 'ok', 1400); } catch (e) {} });
+  $('#ti-enter').addEventListener('click', async () => { try { await tiBroadcast('ADB_INPUT_CODE', '--ei code 66'); } catch (e) { toast('失败：' + e.message, 'err'); } });
+  $('#ti-back').addEventListener('click', async () => { try { await tiBroadcast('ADB_INPUT_CODE', '--ei code 67'); } catch (e) { toast('失败：' + e.message, 'err'); } });
+  $('#ti-paste').addEventListener('click', async () => {
+    try { const txt = await navigator.clipboard.readText(); if (!txt){ toast('剪贴板为空', 'warn'); return; } $('#ti-input').value = txt; await tiSend(); }
+    catch (e){ toast('读剪贴板失败：' + (e.message || '需允许粘贴权限'), 'err', 3600); }
+  });
+}
+
 // ── 日志（一次 logcat -d 抓取；连续流下一步接入）────────
 function bindLog(){
   $('#log-start').onclick=async()=>{ if(!state.connected){toast('未连接设备','warn');return;} if(state.demo){toast('（演示）日志稍后接入','warn');return;}
@@ -771,7 +861,7 @@ function showInsecureDialog(){
 
 // ── 启动 ───────────────────────────────────────────────
 function boot(){
-  bindProto(); bindHeader(); bindTabs(); bindTabsNav(); bindInstall(); bindApps(); bindRemote(); bindNtpModal(); bindLog(); bindDevices();
+  bindProto(); bindHeader(); bindTabs(); bindTabsNav(); bindInstall(); bindApps(); bindRemote(); bindNtpModal(); bindLog(); bindDevices(); bindTextTab();
   renderStatus();
   loadDevices();
   // ── 飞牛版钩子（由 patch-app-fnos.py 在构建期注入，桌面源码不含此段）──
