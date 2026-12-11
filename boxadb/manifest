@@ -1,7 +1,7 @@
 appname=boxadb
 version=0.1.28
 display_name=盒子助手
-desc=网页版 ADB 助手（盒子/电视专用）：安装 APK/XAPK/APKM、ADB 终端、遥控器、文字输入、多设备管理、截图、重启。经飞牛统一网关访问，与 NAS 同源。
+desc=网页版 ADB 助手（盒子/电视专用）：局域网扫描、安装 APK/XAPK/APKM、ADB 终端、遥控器、中英文文字输入、多设备管理、截图、重启。经飞牛统一网关访问，与 NAS 同源。
 maintainer=wukongdaily
 maintainer_url=https://github.com/wukongdaily/boxadb-fnos
 source=thirdparty
