@@ -372,6 +372,13 @@ input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(61,220,132,.16)
 .dev-acts button.danger:hover{border-color:var(--danger);color:#ffd7d7}
 .dev-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:11px;border:1px dashed var(--line-2);border-radius:12px;background:none;color:var(--teal);font-size:13.5px;cursor:pointer;margin-top:4px}
 .dev-add:hover{border-color:var(--teal);color:#fff}
+.dev-addform{border:1px solid var(--line2);border-radius:12px;padding:12px;background:var(--panel-2,var(--bg))}
+.dev-addrow{display:flex;gap:8px;align-items:center}
+.dev-new-input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;color:var(--text);font-size:14px;outline:none}
+.dev-new-input:focus{border-color:var(--accent)}
+.dev-addrow .btn.primary{white-space:nowrap}
+.dev-add-cancel{text-align:center;font-size:12.5px;color:var(--muted);margin-top:9px;cursor:pointer}
+.dev-add-cancel:hover{color:#fff}
 .dev-empty{text-align:center;color:var(--muted);font-size:13px;padding:18px 8px}
 /* 文字输入（ADBKeyBoard）*/
 .ti-box{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}

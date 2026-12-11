@@ -98,7 +98,7 @@ async function doConnect() {
     const T=await tango();
     if (!ip || ip === state.connectedIp) {                 // 空 IP 或就是当前这台 → 断开（保留一键断开手感）
       await T.disconnect(); BoxTerm.closeSession(); Icons.reset();
-      state.connected=false; state.device=null; state.connectedIp=''; renderStatus(); toast('已断开','warn'); return;
+      state.connected=false; state.device=null; state.connectedIp=''; renderStatus(); toast('已断开','warn'); activateTab('device'); return;
     }
     try { await T.disconnect(); } catch {}                 // 切到另一台 → 先静默断开，继续往下连新的
     BoxTerm.closeSession(); Icons.reset();
@@ -654,8 +654,16 @@ async function devAction(action, payload){
   try { const j = await devApi(Object.assign({ action }, payload)); if (j.devices) _devices = j.devices; renderDeviceList(); updateDevBadge(); }
   catch (e) { toast('操作失败：' + e.message, 'err', 3600); }
 }
-function openDevSheet(){ const m = $('#dev-modal'); if (m){ loadDevices(); m.hidden = false; } }
+function openDevSheet(){ const m = $('#dev-modal'); if (m){ devAddReset(); loadDevices(); m.hidden = false; } }
 function closeDevSheet(){ const m = $('#dev-modal'); if (m) m.hidden = true; }
+function devAddReset(){ const add = $('#dev-add'), form = $('#dev-addform'), ni = $('#dev-new-ip'); if (form) form.hidden = true; if (add) add.style.display = ''; if (ni) ni.value = ''; }
+async function devAddConnect(){
+  const ni = $('#dev-new-ip'); const ip = ((ni && ni.value) || '').trim();
+  if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip)) { toast('请输入合法 IPv4，如 192.168.66.172', 'warn'); if (ni) ni.focus(); return; }
+  $('#device-ip').value = ip; state.ip = ip;
+  await doConnect();
+  if (state.connected) { devAddReset(); closeDevSheet(); loadDevices(); }   // 连上→关弹层+刷新；需配对时 doConnect 已自动弹配对框
+}
 // 连上后按 ip 收录品牌+型号；仅网络连接有 ip，演示/USB 跳过。失败不影响连接
 async function saveConnectedDevice(ipArg, wirelessHint){
   if (state.demo || !state.connected) return;
@@ -691,8 +699,11 @@ function bindDevices(){
   const btn = $('#dev-btn'); if (btn) btn.addEventListener('click', openDevSheet);
   const x = $('#dev-close'); if (x) x.addEventListener('click', closeDevSheet);
   const m = $('#dev-modal'); if (m) m.addEventListener('click', e => { if (e.target === m) closeDevSheet(); });
-  const add = $('#dev-add');
-  if (add) add.addEventListener('click', () => { closeDevSheet(); const inp = $('#device-ip'); if (inp) { inp.focus(); inp.scrollIntoView({ block: 'center' }); } });
+  const add = $('#dev-add'), form = $('#dev-addform'), cancel = $('#dev-add-cancel'), nc = $('#dev-new-connect'), ni = $('#dev-new-ip');
+  if (add) add.addEventListener('click', () => { add.style.display = 'none'; if (form) form.hidden = false; if (ni) { ni.value = ''; ni.focus(); } });
+  if (cancel) cancel.addEventListener('click', devAddReset);
+  if (nc) nc.addEventListener('click', devAddConnect);
+  if (ni) ni.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); devAddConnect(); } });
   const box = $('#dev-list');
   if (box) box.addEventListener('click', e => {
     const item = e.target.closest('.dev-item'); if (!item) return;

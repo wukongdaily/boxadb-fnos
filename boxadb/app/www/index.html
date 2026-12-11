@@ -308,7 +308,16 @@
     <div class="dev-sheet" role="dialog" aria-label="我的设备">
       <div class="dev-head"><span>我的设备 · <span class="dev-sub-muted">存 NAS，手机/电脑共用</span></span><span class="dev-x" id="dev-close" title="关闭">×</span></div>
       <div id="dev-list"></div>
-      <button class="dev-add" id="dev-add">＋ 添加新设备（IP / 无线调试配对）</button>
+      <div id="dev-addwrap">
+        <button class="dev-add" id="dev-add">＋ 添加新设备</button>
+        <div class="dev-addform" id="dev-addform" hidden>
+          <div class="dev-addrow">
+            <input id="dev-new-ip" type="text" inputmode="decimal" autocomplete="off" class="dev-new-input" placeholder="盒子 IP，如 192.168.66.172" />
+            <button class="btn primary" id="dev-new-connect">连接</button>
+          </div>
+          <div class="dev-add-cancel" id="dev-add-cancel">取消</div>
+        </div>
+      </div>
     </div>
   </div>
 
