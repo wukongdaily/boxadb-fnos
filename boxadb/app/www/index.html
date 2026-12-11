@@ -181,7 +181,7 @@
     <section class="panel hidden" id="view-text">
       <div class="panel-head">
         <h2>文字输入</h2>
-        <p class="muted">把中文 / emoji 直接打进电视上当前聚焦的输入框，比遥控器一个键一个键敲快得多。</p>
+        <p class="muted">把中文 / 长文本直接打进电视上当前聚焦的输入框，比遥控器一个键一个键敲快得多。</p>
       </div>
 
       <div class="ti-box ti-setup" id="ti-setup">
@@ -194,17 +194,28 @@
       </div>
 
       <div class="ti-box">
-        <textarea id="ti-input" placeholder="输入要发送到盒子的文字（支持中文、emoji）…" disabled></textarea>
+        <textarea id="ti-input" placeholder="输入要发送到盒子的文字…" disabled></textarea>
         <div class="ti-sendrow">
           <button class="btn primary" id="ti-send" disabled>发送 ›</button>
           <button class="btn ghost" id="ti-paste" disabled>📋 粘贴并发送</button>
         </div>
-        <div class="ti-chips">
-          <button class="ti-chip" id="ti-clear" title="清空电视输入框里已输入的内容">清空输入框</button>
-          <button class="ti-chip" id="ti-back" title="删除一个字符（可长按连点）">退格 ⌫</button>
-          <button class="ti-chip" id="ti-enter">回车 · 搜索</button>
+        <div class="ti-grp">
+          <div class="ti-glab">编辑</div>
+          <div class="ti-chips">
+            <button class="ti-chip" id="ti-clear" title="清空电视输入框里已输入的内容">清空输入框</button>
+            <button class="ti-chip" id="ti-back" title="删除一个字符">退格 ⌫</button>
+            <button class="ti-chip" id="ti-selectall" title="全选当前输入框内容">全选</button>
+          </div>
         </div>
-        <div class="ti-hint">💡 先用<b>遥控器</b>把光标移到电视上的输入框再发送。发多了用「清空输入框 / 退格」直接删，<b>不用退回原输入法</b>。</div>
+        <div class="ti-grp">
+          <div class="ti-glab">动作（发送文字并触发输入框的按钮）</div>
+          <div class="ti-chips">
+            <button class="ti-chip act" id="ti-search">🔍 搜索</button>
+            <button class="ti-chip act" id="ti-done">✅ 完成</button>
+            <button class="ti-chip act" id="ti-enter">⏎ 回车</button>
+          </div>
+        </div>
+        <div class="ti-hint">💡 先用<b>遥控器</b>把光标移到电视上的输入框再发送。发多了用「清空 / 退格」直接删，<b>不用退回原输入法</b>。</div>
         <div class="ti-imeline" id="ti-imelabel">当前输入法：<code>—</code></div>
       </div>
 

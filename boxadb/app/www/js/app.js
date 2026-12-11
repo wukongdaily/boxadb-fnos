@@ -785,6 +785,15 @@ async function tiSend(){
   try { await tiBroadcast('ADB_INPUT_B64', "--es msg '" + b64utf8(v) + "'"); $('#ti-input').value = ''; toast('已发送', 'ok', 1600); }
   catch (e){ toast('发送失败：' + e.message, 'err'); }
 }
+// 动作按钮：框里有文字就「先发文字→再触发→清空」一气呵成；空则只触发该动作
+async function tiAction(action, extra){
+  const ta = $('#ti-input'); const v = ta.value;
+  try {
+    if (v) { await tiBroadcast('ADB_INPUT_B64', "--es msg '" + b64utf8(v) + "'"); ta.value = ''; }
+    await tiBroadcast(action, extra);
+    toast('已发送并触发', 'ok', 1400);
+  } catch (e){ toast('失败：' + e.message, 'err'); }
+}
 async function tiRestore(btn){
   const T = await tango(); btn.disabled = true;
   try { await T.shell(_tiOrigIme ? ('ime set ' + _tiOrigIme) : 'ime reset'); toast('已恢复原输入法', 'ok'); }
@@ -796,8 +805,11 @@ function bindTextTab(){
   $('#ti-send').addEventListener('click', tiSend);
   $('#ti-restore').addEventListener('click', (e) => tiRestore(e.currentTarget));
   $('#ti-clear').addEventListener('click', async () => { $('#ti-input').value = ''; try { await tiBroadcast('ADB_CLEAR_TEXT'); toast('已清空', 'ok', 1400); } catch (e) {} });
-  $('#ti-enter').addEventListener('click', async () => { try { await tiBroadcast('ADB_INPUT_CODE', '--ei code 66'); } catch (e) { toast('失败：' + e.message, 'err'); } });
   $('#ti-back').addEventListener('click', async () => { try { await tiBroadcast('ADB_INPUT_CODE', '--ei code 67'); } catch (e) { toast('失败：' + e.message, 'err'); } });
+  $('#ti-selectall').addEventListener('click', async () => { try { await tiBroadcast('ADB_INPUT_TEXT', "--es mcode '4096,29'"); toast('已全选', 'ok', 1200); } catch (e) { toast('失败：' + e.message, 'err'); } });
+  $('#ti-search').addEventListener('click', () => tiAction('ADB_ACTION_SEARCH'));
+  $('#ti-done').addEventListener('click', () => tiAction('ADB_ACTION_DONE'));
+  $('#ti-enter').addEventListener('click', () => tiAction('ADB_INPUT_CODE', '--ei code 66'));
   $('#ti-paste').addEventListener('click', async () => {
     try { const txt = await navigator.clipboard.readText(); if (!txt){ toast('剪贴板为空', 'warn'); return; } $('#ti-input').value = txt; await tiSend(); }
     catch (e){ toast('读剪贴板失败：' + (e.message || '需允许粘贴权限'), 'err', 3600); }
