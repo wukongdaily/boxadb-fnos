@@ -69,7 +69,7 @@ const DEMO_SYSTEM_APPS = [
 function renderStatus() {
   const pill=$('#status-pill'), btn=$('#connect-btn');
   if (state.connecting)     { pill.className='pill busy'; pill.textContent=state.demo?'演示中':'连接中…'; btn.textContent='断开'; btn.disabled=true; }
-  else if (state.connected) { pill.className='pill on';   pill.textContent=state.demo?'演示中':'已连接';   btn.textContent='断开'; btn.disabled=state.demo; }
+  else if (state.connected) { const b=(state.device&&state.device.brand)?' · '+state.device.brand:''; pill.className='pill on';   pill.textContent=state.demo?'演示中':`已连接${b}`;   btn.textContent='断开'; btn.disabled=state.demo; }
   else                      { pill.className='pill off';  pill.textContent='未连接'; btn.textContent='连接'; btn.disabled=false; }
   renderDeviceInfo();
   if (typeof updateSummary==='function') updateSummary();
@@ -628,19 +628,57 @@ async function devApi(body){
 }
 function devName(d){ return d.name || (((d.brand || '') + ' ' + (d.model || '')).trim() || d.ip); }
 function devLetter(d){ const n = devName(d); return n ? n.trim().charAt(0).toUpperCase() : '盒'; }
+// 品牌 → 图标（www/assets/brands/）。键为归一化后的品牌/别名，值为文件名。
+const BRAND_LOGOS = {
+  xiaomi:'xiaomi.svg', mi:'xiaomi.svg', redmi:'xiaomi.svg', 小米:'xiaomi.svg', 红米:'xiaomi.svg',
+  sony:'sony.svg', google:'google.svg', chromecast:'google.svg', samsung:'samsung.svg', lg:'lg.svg',
+  huawei:'huawei.svg', honor:'honor.svg', lenovo:'lenovo.svg', amazon:'amazon.svg', meizu:'meizu.svg',
+  vivo:'vivo.svg', oppo:'oppo.svg', oneplus:'oneplus.svg', asus:'asus.svg',
+  hisense:'hisense.svg', tcl:'tcl.svg', skyworth:'skyworth.svg', coocaa:'coocaa.svg',
+  changhong:'changhong.svg', haier:'haier.svg', letv:'letv.svg', leeco:'letv.svg', 乐视:'letv.svg',
+  philips:'philips.svg', xgimi:'xgimi.svg',
+  sharp:'sharp.png', pptv:'pptv.png', konka:'konka.png', 康佳:'konka.png', dangbei:'dangbei.png', 当贝:'dangbei.png',
+  tmall:'tmall.png', 天猫:'tmall.png', himedia:'himedia.png', onn:'onn.png', toshiba:'toshiba.png', 东芝:'toshiba.png',
+  tencent:'jiguang.png', jiguang:'jiguang.png', 极光:'jiguang.png', 腾讯:'jiguang.png',
+  phicomm:'phicomm.png', 斐讯:'phicomm.png', zidoo:'zidoo.png', 芝杜:'zidoo.png',
+  panasonic:'panasonic.svg', 松下:'panasonic.svg', nvidia:'nvidia.png',
+};
+function brandLogoFile(d){
+  const raw = ((d.brand || '') + ' ' + (d.name || '')).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, '');
+  if (!raw) return null;
+  if (BRAND_LOGOS[raw]) return BRAND_LOGOS[raw];
+  for (const k in BRAND_LOGOS) {
+    const kk = k.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, '');
+    if (kk.length >= 3 && (raw === kk || raw.startsWith(kk) || raw.includes(kk))) return BRAND_LOGOS[k];
+  }
+  return null;
+}
+function devAvatarHtml(d){
+  const logo = brandLogoFile(d);
+  if (logo) return `<div class="dev-av logo"><img src="assets/brands/${logo}" alt="" loading="lazy"></div>`;
+  return `<div class="dev-av" style="background:${hue(d.ip)}">${escapeHtml(devLetter(d))}</div>`;
+}
+function devAndroid(d){
+  const a = (d.android || '').trim(); if (!a) return '';
+  if (!/^[\d.]+$/.test(a)) return a;                       // 非 Android（如 Tizen）原样显示
+  const p = a.split('.').slice(0, 2).join('.');            // 7.1.2 → 7.1
+  return p ? `Android ${p}` : '';
+}
 function renderDeviceList(){
   const box = $('#dev-list'); if (!box) return;
   if (!_devices.length){ box.innerHTML = '<div class="dev-empty">还没有保存的设备。连上任意一台会自动收录，或点下方「＋ 添加新设备」。</div>'; return; }
   const curIp = (state.connected && state.connectedIp) ? state.connectedIp : '';
   box.innerHTML = _devices.map(d => {
     const cur = curIp && d.ip === curIp;
+    const and = devAndroid(d);
     return `
     <div class="dev-item${d.pinned ? ' pinned' : ''}${cur ? ' cur' : ''}" data-id="${escapeHtml(d.id)}">
       <div class="dev-row">
-        <div class="dev-av" style="background:${hue(d.ip)}">${escapeHtml(devLetter(d))}</div>
+        ${devAvatarHtml(d)}
         <div class="dev-info">
           <div class="dev-name" title="${escapeHtml(devName(d))}">${d.pinned ? '📌 ' : ''}${escapeHtml(devName(d))}${cur ? '<span class="dev-cur">● 已连接</span>' : ''}</div>
           <div class="dev-sub"><span class="dev-ip">${escapeHtml(d.ip)}</span><span class="dev-ok">已授权·免弹窗</span>${d.wireless ? '<span class="dev-wtag">📶 重启需重开无线调试</span>' : ''}</div>
+          ${and ? `<div class="dev-and">${escapeHtml(and)}</div>` : ''}
         </div>
         <span class="dev-conn${cur ? ' off' : ''}">${cur ? '断开' : '连接 ›'}</span>
         <span class="dev-more" data-menu="1" title="置顶 / 重命名 / 删除">⋮</span>
@@ -654,7 +692,7 @@ async function devAction(action, payload){
   try { const j = await devApi(Object.assign({ action }, payload)); if (j.devices) _devices = j.devices; renderDeviceList(); updateDevBadge(); }
   catch (e) { toast('操作失败：' + e.message, 'err', 3600); }
 }
-function openDevSheet(){ const m = $('#dev-modal'); if (m){ devAddReset(); loadDevices(); m.hidden = false; } }
+function openDevSheet(){ const m = $('#dev-modal'); if (m){ devAddReset(); const f = $('#dev-found'); if (f){ f.hidden = true; f.innerHTML = ''; } const sb = $('#dev-scan'); if (sb && !_scanning) { sb.classList.remove('busy'); sb.textContent = '🔍 扫描局域网'; } loadDevices(); m.hidden = false; } }
 function closeDevSheet(){ const m = $('#dev-modal'); if (m) m.hidden = true; }
 function devAddReset(){ const add = $('#dev-add'), form = $('#dev-addform'), ni = $('#dev-new-ip'); if (form) form.hidden = true; if (add) add.style.display = ''; if (ni) ni.value = ''; }
 async function devAddConnect(){
@@ -674,10 +712,60 @@ async function saveConnectedDevice(ipArg, wirelessHint){
   // 无线调试判定：不靠"走的哪条连接路径"，直接问设备——Android 11+ 的「无线调试」开关=全局 adb_wifi_enabled=1。
   // 配对路径已传 true 就信它；否则探测该设置。一旦为真就保留（重启后仍需重开无线调试）。
   let wireless = wirelessHint === true;
-  if (!wireless) { try { const T = await tango(); const v = (await T.shell('settings get global adb_wifi_enabled')).trim(); if (v === '1') wireless = true; } catch (e) {} }
-  try { const j = await devApi({ action: 'add', ip, brand: dev.brand, model: dev.model, wireless }); if (j.devices) _devices = j.devices; renderDeviceList(); updateDevBadge(); } catch (e) {}
+  let rel = '';
+  if (!wireless) {
+    // 仅 Android 11+（SDK≥30）的「无线调试」重启后才失效、需重开；Fire TV 等旧系统 adb_wifi_enabled=1 是持久 tcpip，不算。
+    try {
+      const T = await tango();
+      const sdk = parseInt((await T.shell('getprop ro.build.version.sdk')).trim(), 10) || 0;
+      const aw = (await T.shell('settings get global adb_wifi_enabled')).trim();
+      wireless = sdk >= 30 && aw === '1';
+    } catch (e) { wireless = false; }
+  }
+  try { const T = await tango(); rel = (await T.shell('getprop ro.build.version.release')).trim(); } catch (e) {}
+  try { const j = await devApi({ action: 'add', ip, brand: dev.brand, model: dev.model, wireless, android: rel }); if (j.devices) _devices = j.devices; renderDeviceList(); updateDevBadge(); } catch (e) {}
 }
 async function connectToDevice(d){ $('#device-ip').value = d.ip; state.ip = d.ip; closeDevSheet(); await doConnect(); }
+// ── 扫描局域网（mDNS _adb-tls-connect）──
+let _scanning = false;
+async function devScan(){
+  if (_scanning) return;
+  const btn = $('#dev-scan'), hint = $('#dev-scanhint'), found = $('#dev-found');
+  const T = await tango();
+  _scanning = true; if (btn) { btn.classList.add('busy'); btn.innerHTML = '<span class="dev-spin"></span> 扫描中…'; }
+  if (hint) hint.hidden = false; if (found) found.hidden = true;
+  try {
+    const r = await fetch(T.BRIDGE_BASE + '/scan', { credentials: 'same-origin', cache: 'no-store' });
+    const j = await r.json();
+    renderScanFound(j.devices || [], j.discoverable !== false);
+  } catch (e) {
+    if (found) { found.hidden = false; found.innerHTML = '<div class="dev-scanempty">扫描失败：' + escapeHtml(e.message) + '</div>'; }
+  } finally {
+    _scanning = false; if (btn) { btn.classList.remove('busy'); btn.innerHTML = '🔍 重新扫描'; } if (hint) hint.hidden = true;
+  }
+}
+function renderScanFound(list, discoverable){
+  const found = $('#dev-found'); if (!found) return;
+  if (!discoverable){ found.hidden = false; found.innerHTML = '<div class="dev-scanempty">当前环境无法组播发现（需与设备同网段）。</div>'; return; }
+  const saved = new Set(_devices.map(d => d.ip));
+  const rows = (list || []).filter(d => d.ip && !saved.has(d.ip));
+  if (!rows.length){ found.hidden = false; found.innerHTML = '<div class="dev-scanempty">没发现新设备。确认盒子已开 USB 调试（或无线调试）、与 NAS 同网段，且已在网络上监听。</div>'; return; }
+  found.hidden = false;
+  found.innerHTML = '<div class="dev-sect">发现的设备 · ' + rows.length + '</div>' + rows.map(d => {
+    const badge = d.paired ? '<span class="dev-ok">已配对 · 可直连</span>'
+      : (d.kind === 'tcp' ? '<span class="dev-ok">可连接</span>' : '<span class="dev-wtag">需配对</span>');
+    const conn = (d.paired || d.kind === 'tcp') ? '连接 ›' : '配对 ›';
+    return `
+    <div class="dev-item" data-sip="${escapeHtml(d.ip)}" data-kind="${escapeHtml(d.kind || '')}" data-paired="${d.paired ? 1 : 0}">
+      <div class="dev-row">
+        <div class="dev-av" style="background:${hue(d.ip)}">${escapeHtml((d.name || d.ip).trim().charAt(0).toUpperCase())}</div>
+        <div class="dev-info"><div class="dev-name">${escapeHtml(d.name || d.ip)}</div>
+          <div class="dev-sub"><span class="dev-ip">${escapeHtml(d.ip)}</span>${badge}</div></div>
+        <span class="dev-conn${(d.paired || d.kind === 'tcp') ? '' : ' pair'}">${conn}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
 function editDeviceName(item, d){
   const nameEl = item.querySelector('.dev-name'); if (!nameEl) return;
   item.classList.add('editing');
@@ -724,6 +812,14 @@ function bindDevices(){
     }
     if (e.target.closest('input,button,a')) return;   // 输入框/按钮不连带连接
     if (e.target.closest('.dev-row')) connectToDevice(d);
+  });
+  const scan = $('#dev-scan'); if (scan) scan.addEventListener('click', devScan);
+  const fnd = $('#dev-found');
+  if (fnd) fnd.addEventListener('click', e => {
+    const it = e.target.closest('.dev-item'); if (!it) return;
+    const ip = it.dataset.sip; if (!ip) return;
+    if (it.dataset.paired === '1' || it.dataset.kind === 'tcp') connectToDevice({ ip });
+    else { closeDevSheet(); showPortDialog(ip, 'NEED_PAIRING'); }
   });
 }
 
@@ -777,6 +873,8 @@ async function tiEnable(btn){
     await T.shell('ime enable ' + ADBK_IME);
     await T.shell('ime set ' + ADBK_IME);
     toast('已启用 · 现在可发送文字', 'ok');
+    await sleep(600);        // 等 default_input_method 在设备侧落定，否则立刻查会误判「未就绪」
+    await tiRefresh();
   } catch (err){ toast('启用失败：' + err.message, 'err', 4200); }
   finally { btn.disabled = false; btn.textContent = old; tiRefresh(); }
 }

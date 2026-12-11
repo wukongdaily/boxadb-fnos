@@ -25,7 +25,7 @@ function list() {
     String(y.lastSeen || '').localeCompare(String(x.lastSeen || '')));
 }
 
-function upsert({ ip, port = 5555, name, brand, model, wireless }) {
+function upsert({ ip, port = 5555, name, brand, model, wireless, android }) {
   ip = String(ip || '').trim();
   if (!isIPv4(ip)) return null;
   const a = load();
@@ -35,7 +35,7 @@ function upsert({ ip, port = 5555, name, brand, model, wireless }) {
   if (!d) {
     const nd = {
       id: now.replace(/\D/g, '') + Math.random().toString(36).slice(2, 6),
-      ip, port, brand: brand || '', model: model || '', pinned: false,
+      ip, port, brand: brand || '', model: model || '', pinned: false, android: android || '',
       wireless: wireless === true, addedAt: now, lastSeen: now,
     };
     nd.name = name || autoName(nd);
@@ -43,9 +43,10 @@ function upsert({ ip, port = 5555, name, brand, model, wireless }) {
   }
   if (brand) d.brand = brand;
   if (model) d.model = model;
+  if (android) d.android = android;
   if (name) d.name = name;
   else if (brand || model) d.name = autoName(d);
-  if (wireless === true) d.wireless = true;   // 走无线调试配对的，一旦标记就保留（重启后仍需重开无线调试）
+  if (typeof wireless === 'boolean') d.wireless = wireless;   // 明确传入则覆盖（可纠正旧的错误标记）
   d.lastSeen = now;
   save(a); return d;
 }

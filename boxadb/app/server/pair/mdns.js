@@ -55,7 +55,7 @@ function parse(buf) {
     const rd = buf.subarray(off, off + rdLen);
     off += rdLen;
     if (type === 12) { const n = readName(buf, off - rdLen); if (n.name) out.push({ type: 'PTR', name: n.name }); }
-    else if (type === 33 && rdLen >= 6) out.push({ type: 'SRV', name: q.name, port: rd.readUInt16BE(4) });
+    else if (type === 33 && rdLen >= 6) { const tgt = readName(buf, (off - rdLen) + 6); out.push({ type: 'SRV', name: q.name, port: rd.readUInt16BE(4), target: tgt.name }); }
     else if (type === 1 && rdLen >= 4) out.push({ type: 'A', name: q.name, ip: [...rd.subarray(0, 4)].join('.') });
   }
   return out;
@@ -135,10 +135,14 @@ async function browse(service, ms = 1500, host) {
   let recs = await ask([service], ms, host);
   const ptrs = [...new Set(recs.filter((r) => r.type === 'PTR' && r.name).map((r) => r.name))];
   if (ptrs.length) recs = recs.concat(await ask(ptrs, ms, host));
+  const ipByOwner = new Map();
+  for (const r of recs) if (r.type === 'A' && r.name && r.ip) ipByOwner.set(r.name.toLowerCase(), r.ip);
   for (const r of recs) {
     if (r.type !== 'SRV') continue;
     const inst = r.name.split('.')[0];
-    if (!seen.has(inst)) seen.set(inst, { instance: inst, port: r.port });
+    let ip = (r.target && ipByOwner.get(r.target.toLowerCase())) || ipByOwner.get(r.name.toLowerCase()) || '';
+    if (!seen.has(inst)) seen.set(inst, { instance: inst, port: r.port, ip });
+    else if (!seen.get(inst).ip && ip) seen.get(inst).ip = ip;
   }
   return [...seen.values()];
 }

@@ -431,13 +431,62 @@ async function handleDevicesGet(req, res) {
   if (!apiGuard(req, res)) return;
   json(res, 200, { devices: devices.list() });
 }
+// 扫描局域网：主力 = 并行 TCP 探 :5555（多数盒子开 USB 调试即在 5555 监听）；补充 = mDNS 无线调试广播。
+function portOpen(ip, port, ms) {
+  return new Promise((resolve) => {
+    const sk = net.connect({ host: ip, port });
+    const done = (v) => { clearTimeout(t); try { sk.destroy(); } catch {} resolve(v); };
+    const t = setTimeout(() => done(false), ms);
+    sk.once('connect', () => done(true));
+    sk.once('error', () => done(false));
+  });
+}
+function localSubnets() {
+  const set = new Set();
+  for (const addrs of Object.values(os.networkInterfaces()))
+    for (const a of addrs || []) if (a.family === 'IPv4' && !a.internal && isPrivateIPv4(a.address)) set.add(a.address.split('.').slice(0, 3).join('.'));
+  return [...set];
+}
+async function scanTcp5555(timeoutMs = 450, concurrency = 64) {
+  const subs = localSubnets();
+  const self = new Set();
+  for (const addrs of Object.values(os.networkInterfaces())) for (const a of addrs || []) if (a.family === 'IPv4') self.add(a.address);
+  const targets = [];
+  for (const s of subs) for (let i = 1; i <= 254; i++) { const ip = s + '.' + i; if (!self.has(ip)) targets.push(ip); }
+  const open = [];
+  let idx = 0;
+  const worker = async () => { while (idx < targets.length) { const ip = targets[idx++]; if (await portOpen(ip, 5555, timeoutMs)) open.push(ip); } };
+  await Promise.all(Array.from({ length: Math.min(concurrency, targets.length || 1) }, worker));
+  return open;
+}
+async function handleScan(req, res) {
+  if (!apiGuard(req, res)) return;
+  const host = url_q(req, 'host');
+  const pairedInst = new Set(keystore.list().map((k) => k.instance));
+  const pairedHost = new Set(keystore.list().map((k) => k.peerHost).filter(Boolean));
+  const disc = mdns.discoverable(host);
+  let mdnsList = [];
+  if (disc) { try { mdnsList = await mdns.connect(2600, host); } catch (e) { mdnsList = []; } }
+  let tcpIps = [];
+  try { tcpIps = await scanTcp5555(); } catch (e) { tcpIps = []; }
+  const byIp = new Map();
+  for (const d of mdnsList) if (d.ip) byIp.set(d.ip, { ip: d.ip, port: d.port, name: d.instance, kind: 'mdns', paired: pairedInst.has(d.instance) || pairedHost.has(d.ip) });
+  for (const ip of tcpIps) {
+    if (byIp.has(ip)) { const e = byIp.get(ip); e.tcp5555 = true; if (!e.paired) e.paired = pairedHost.has(ip); }
+    else byIp.set(ip, { ip, port: 5555, name: '', kind: 'tcp', paired: pairedHost.has(ip) });
+  }
+  const devices = [...byIp.values()].map((d) => ({
+    name: d.name || d.ip, ip: d.ip, port: d.port, kind: d.kind, paired: !!d.paired,
+  }));
+  json(res, 200, { devices, discoverable: disc });
+}
 async function handleDevices(req, res) {
   if (!apiGuard(req, res)) return;
   let b;
   try { b = await readBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
   const act = String(b.action || '').toLowerCase();
   if (act === 'add') {
-    const d = devices.upsert({ ip: b.ip, port: b.port, name: b.name, brand: b.brand, model: b.model, wireless: b.wireless });
+    const d = devices.upsert({ ip: b.ip, port: b.port, name: b.name, brand: b.brand, model: b.model, wireless: b.wireless, android: b.android });
     return d ? json(res, 200, { device: d, devices: devices.list() }) : json(res, 400, { error: 'bad-ip' });
   }
   if (act === 'rename') { const d = devices.patch({ id: b.id, name: b.name }); return d ? json(res, 200, { device: d, devices: devices.list() }) : json(res, 404, { error: 'not-found' }); }
@@ -466,6 +515,7 @@ const app = http.createServer((req, res) => {
     return;
   }
   if (url.pathname === `${conf.prefix}/devices` && req.method === 'GET') { handleDevicesGet(req, res); return; }
+  if (url.pathname === `${conf.prefix}/scan` && req.method === 'GET') { handleScan(req, res); return; }
   // 方案 B：把 NAS 这把统一 adb key 下发给「已鉴权的管理员浏览器」，让各端用它签名，
   // 设备只需对这把 key 授权一次即可跨端免重复。私钥仅走同源 https + 管理员会话，不外泄。
   if (url.pathname === `${conf.prefix}/adbkey` && req.method === 'GET') {
